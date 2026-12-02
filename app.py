@@ -1374,6 +1374,8 @@ xrd_files = st.sidebar.file_uploader(
     args=("xrd", _xrd_upload_key),
 )
 st.sidebar.header(T["ref_header"])
+st.sidebar.caption(ui("リファレンスの棒の高さは、表示中の 2θ 範囲内で最も強いピークを基準にした相対値です。範囲を変えると高さの比率の基準が変わります。",
+                      "Reference stick heights are relative to the strongest peak within the 2θ range shown; changing the range changes what they are scaled to."))
 _cif_upload_key = f"cif_upload_{_file_epoch}"
 cif_files = st.sidebar.file_uploader(
     T["cif_upload"], type=["cif"], accept_multiple_files=True,
@@ -1514,9 +1516,11 @@ if panel_count() > 1:
 normalize      = st.sidebar.checkbox(T["normalize_cb"], value=_widget_default('normalize', False, checkbox=True), key="normalize",
                                      on_change=_normalize_changed,
                                      help=ui("オンにすると、縦軸名が初期値（Intensity (a.u.)）のときは Normalized intensity (a.u.) に変わります。"
-                                             "自分で書いた縦軸名はそのままです。",
+                                             "自分で書いた縦軸名はそのままです。"
+                                             "各パターンを、表示中の 2θ 範囲内の最大値で割ります。範囲を変えると基準のピークが変わることがあります。",
                                              "Switching it on changes the default y-axis title (Intensity (a.u.)) to Normalized intensity (a.u.); "
-                                             "a title you wrote stays."))
+                                             "a title you wrote stays. "
+                                             "Each pattern is divided by its maximum within the 2θ range shown, so changing the range can change the peak it is scaled to."))
 if "show_legend" not in st.session_state:
     st.session_state["show_legend"] = True
 show_legend    = st.sidebar.checkbox(T["show_legend_cb"], key="show_legend")
@@ -1524,7 +1528,11 @@ if "show_cif_legend" not in st.session_state:
     st.session_state["show_cif_legend"] = True
 show_cif_legend= st.sidebar.checkbox(T["show_cif_legend_cb"], key="show_cif_legend")
 show_ref_lines = st.sidebar.checkbox(T["show_ref_lines_cb"], value=_widget_default('show_ref_lines', False, checkbox=True), key="show_ref_lines")
-show_peaks     = st.sidebar.checkbox(T["show_peaks_cb"], value=_widget_default('show_peaks', False, checkbox=True), key="show_peaks")
+show_peaks     = st.sidebar.checkbox(T["show_peaks_cb"], value=_widget_default('show_peaks', False, checkbox=True), key="show_peaks",
+                                     help=ui("表示する角度は、測定点のうち極大になった点の 2θ です（フィッティングはしません）。"
+                                             "精度は測定のステップ幅までで、Kα2 は分離しません。",
+                                             "The angle shown is the 2θ of the measured point at each local maximum (no fitting): "
+                                             "it is precise to the step width, and Kα2 is not separated."))
 peak_prom      = st.sidebar.slider(T["peak_sensitivity"], 0.01, 0.5, _widget_default('peak_prom', 0.1), step=0.01, key="peak_prom") if show_peaks else 0.1
 global_offset  = st.sidebar.slider(T["offset_multiplier"], 0.0, 3.0, _widget_default('global_offset', 1.0), step=0.05, key="global_offset") if normalize else None
 

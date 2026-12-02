@@ -227,9 +227,18 @@ _INLINE = [
     ("Palette: positions {lo}–{hi} of each column in display order (the same position, the same colour in every column)",
      "Bảng màu: vị trí {lo}–{hi} của mỗi cột theo thứ tự hiển thị (cùng vị trí thì cùng màu ở mọi cột)",
      "ชุดสี: ตำแหน่งที่ {lo}–{hi} ของแต่ละคอลัมน์ตามลำดับการแสดง (ตำแหน่งเดียวกันได้สีเดียวกันทุกคอลัมน์)"),
-    ("Switching it on changes the default y-axis title (Intensity (a.u.)) to Normalized intensity (a.u.); a title you wrote stays.",
-     "Khi bật, tiêu đề trục y mặc định (Intensity (a.u.)) đổi thành Normalized intensity (a.u.); tiêu đề bạn tự viết được giữ nguyên.",
-     "เมื่อเปิด ชื่อแกน y ค่าเริ่มต้น (Intensity (a.u.)) จะเปลี่ยนเป็น Normalized intensity (a.u.) ส่วนชื่อที่คุณเขียนเองจะคงไว้"),
+    ("Switching it on changes the default y-axis title (Intensity (a.u.)) to Normalized intensity (a.u.); a title you wrote stays. "
+     "Each pattern is divided by its maximum within the 2θ range shown, so changing the range can change the peak it is scaled to.",
+     "Khi bật, tiêu đề trục y mặc định (Intensity (a.u.)) đổi thành Normalized intensity (a.u.); tiêu đề bạn tự viết được giữ nguyên. "
+     "Mỗi mẫu được chia cho giá trị lớn nhất trong khoảng 2θ đang hiển thị, nên đổi khoảng có thể đổi đỉnh dùng làm chuẩn.",
+     "เมื่อเปิด ชื่อแกน y ค่าเริ่มต้น (Intensity (a.u.)) จะเปลี่ยนเป็น Normalized intensity (a.u.) ส่วนชื่อที่คุณเขียนเองจะคงไว้ "
+     "แต่ละรูปแบบจะหารด้วยค่าสูงสุดในช่วง 2θ ที่แสดง การเปลี่ยนช่วงจึงอาจเปลี่ยนพีคที่ใช้เป็นเกณฑ์"),
+    ("Reference stick heights are relative to the strongest peak within the 2θ range shown; changing the range changes what they are scaled to.",
+     "Chiều cao các vạch tham chiếu là tương đối so với đỉnh mạnh nhất trong khoảng 2θ đang hiển thị; đổi khoảng sẽ đổi chuẩn so sánh.",
+     "ความสูงของเส้นอ้างอิงเป็นค่าสัมพัทธ์กับพีคที่แรงที่สุดในช่วง 2θ ที่แสดง การเปลี่ยนช่วงจะเปลี่ยนเกณฑ์ที่ใช้"),
+    ("The angle shown is the 2θ of the measured point at each local maximum (no fitting): it is precise to the step width, and Kα2 is not separated.",
+     "Góc hiển thị là 2θ của điểm đo tại mỗi cực đại cục bộ (không khớp hàm): độ chính xác đến độ rộng bước, và không tách Kα2.",
+     "มุมที่แสดงคือ 2θ ของจุดวัดที่เป็นค่าสูงสุดเฉพาะที่ (ไม่มีการฟิต) ความแม่นยำเท่ากับความกว้างขั้น และไม่แยก Kα2"),
     ("Size unit", "Đơn vị kích thước", "หน่วยของขนาด"),
     ("Figure width", "Chiều rộng hình", "ความกว้างรูป"),
     ("Figure height", "Chiều cao hình", "ความสูงรูป"),

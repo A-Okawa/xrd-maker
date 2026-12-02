@@ -92,6 +92,71 @@ class FittedMarginTests(unittest.TestCase):
         self.assertAlmostEqual(left_blank_inches(saved_png(ns, fig), 150), PAD_IN, delta=STRIP_DELTA)
 
 
+# Below the x title the measured strip is the 0.1 inch plus the room the text box keeps for descenders,
+# which depends on the font size and the matplotlib version: 0.09–0.16 inch (2.3–4.0 mm).
+BOTTOM_STRIP = (0.08, 0.17)
+
+
+def bottom_blank_inches(png, dpi):
+    """Height of the white strip at the bottom edge of a saved image, in inches."""
+    grey = np.asarray(Image.open(io.BytesIO(png)).convert("L"))
+    rows = np.nonzero((grey < 250).any(axis=1))[0]
+    return (grey.shape[0] - 1 - rows[-1]) / dpi
+
+
+class FittedBottomMarginTests(unittest.TestCase):
+    def tearDown(self):
+        plt.close("all")
+
+    def assertBottomStrip(self, value):
+        self.assertGreaterEqual(value, BOTTOM_STRIP[0])
+        self.assertLessEqual(value, BOTTOM_STRIP[1])
+
+    def saved(self, ns, fig, dpi=150):
+        style = dict(ns["plot_style"], margin_left=fig.subplotpars.left, margin_bottom=fig.subplotpars.bottom)
+        return ns["export_figure"](fig, "png", dpi, style=style)
+
+    def test_a_tall_figure_leaves_only_a_small_strip_under_the_title(self):
+        ns = wide_namespace()
+        before = ns["build_figure"]()
+        self.assertGreater(bottom_blank_inches(self.saved(ns, before), 150), 0.4)       # the strip reported
+        fig = ns["build_figure"](fit_left=True, fit_bottom=True)
+        self.assertLess(fig.subplotpars.bottom, ns["plot_style"]["margin_bottom"])
+        png = self.saved(ns, fig)
+        self.assertBottomStrip(bottom_blank_inches(png, 150))
+        self.assertAlmostEqual(left_blank_inches(png, 150), PAD_IN, delta=STRIP_DELTA)   # the left fit is unchanged
+        self.assertEqual(tuple(fig.get_size_inches()), (10.0, 8.0))
+        self.assertAlmostEqual(fig.subplotpars.top, ns["plot_style"]["margin_top"])
+
+    def test_the_strip_is_the_same_for_other_sizes_and_with_references(self):
+        for height, size, refs in ((8.0, 14, False), (2.6, 7, False), (8.0, 24, False), (8.0, 14, True)):
+            with self.subTest(height=height, size=size, refs=refs):
+                ns = wide_namespace(fig_height=height, font_size=size, tick_font_size=size)
+                if refs:
+                    ns = three_columns(ns, refs=True)
+                fig = ns["build_figure"](fit_bottom=True)
+                self.assertBottomStrip(bottom_blank_inches(self.saved(ns, fig, 300), 300))
+                plt.close(fig)
+
+    def test_app_default_switch_and_saved_choice(self):
+        at = run_app()
+        self.assertFalse(at.exception, [e.message for e in at.exception])
+        self.assertTrue(at.checkbox(key="auto_margin_bottom").value)
+        self.assertNotIn("_percent_margin_bottom", [n.key for n in at.number_input])
+        report = at.session_state["_regression_report"]
+        self.assertBottomStrip(bottom_blank_inches(report["png"], 150))
+        self.assertEqual(report["preview_margin_b"], int(8.0 * 96 * report["margin_bottom"]))
+        fitted = report["margin_bottom"]
+        at.checkbox(key="auto_margin_bottom").uncheck().run()
+        self.assertAlmostEqual(at.number_input(key="_percent_margin_bottom").value, 100 * fitted, places=4)
+        report = at.session_state["_regression_report"]
+        self.assertBottomStrip(bottom_blank_inches(report["png"], 150))    # no jump
+        self.assertIs(report["session"]["settings"]["auto_margin_bottom"], False)
+        self.assertEqual(clean_settings({"auto_margin_bottom": False}), {"auto_margin_bottom": False})
+        self.assertEqual(decode_style_template(encode_style_template({"auto_margin_bottom": False})),
+                         {"auto_margin_bottom": False})
+
+
 def run_app(extra=None):
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_string(regression.ui_test_source(), default_timeout=90)

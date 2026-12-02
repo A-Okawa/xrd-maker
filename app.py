@@ -111,7 +111,7 @@ LOCAL_MODE = os.environ.get("XRD_MAKER_LOCAL") == "1"
 COLORS_FILE = Path(__file__).resolve().parent / "colors.csv"
 # Axis titles in the graph app's markup (<i>…</i>, _{…}, ^{…}): 2θ (°) with an italic θ.
 # The version shown in the sidebar and written into figure records.
-APP_VERSION = "2026-11-27"
+APP_VERSION = "2026-12-02"
 DEFAULT_X_LABEL = "2<i>θ</i> (°)"
 DEFAULT_Y_LABEL = "Intensity (a.u.)"
 # With normalised intensities the default y title says so; titles the user wrote are kept.
@@ -926,6 +926,20 @@ def fitted_left_margin(fig, style, pad_in=0.1):
     return min(max(margin, 0.0), style["margin_right"] - 0.1)
 
 
+def fitted_bottom_margin(fig, style, pad_in=0.1):
+    """The bottom margin (fraction of the height) that leaves pad_in (2.5 mm) below what is drawn.
+
+    As fitted_left_margin: the x-axis title and tick labels need a fixed room in inches, so a margin set
+    as a share of the height leaves a strip empty under the title in a tall figure.
+    """
+    height = fig.get_size_inches()[1]
+    with plt.rc_context(font_rcparams(style)):
+        apply_mpl_style(fig, style)
+        extent = fig.get_tightbbox()
+    margin = style["margin_bottom"] - (extent.y0 - pad_in) / height
+    return min(max(margin, 0.0), style["margin_top"] - 0.1)
+
+
 @st.cache_resource(show_spinner=False)
 def matplotlib_lock():
     """One lock for the whole server, held while a figure is drawn and saved.
@@ -1278,6 +1292,11 @@ def _update_margin(key):
     st.session_state[key] = 1 - value if key in ("margin_right", "margin_top") else value
 
 
+def _auto_margin_bottom_changed():
+    if not st.session_state.get("auto_margin_bottom") and st.session_state.get("_fitted_margin_bottom") is not None:
+        st.session_state["margin_bottom"] = st.session_state["_fitted_margin_bottom"]
+
+
 def _auto_margin_left_changed():
     # Setting the left margin by hand starts from the fitted one, so the figure does not jump.
     if not st.session_state.get("auto_margin_left") and st.session_state.get("_fitted_margin_left") is not None:
@@ -1567,6 +1586,7 @@ st.sidebar.header(T["fig_size"])
 for _key, _value in STYLE_DEFAULTS.items():
     st.session_state.setdefault(_key, _value)
 st.session_state.setdefault("auto_margin_left", True)
+st.session_state.setdefault("auto_margin_bottom", True)
 st.session_state.setdefault("qc_step_tolerance", qc.DEFAULT_STEP_TOLERANCE_PERCENT)
 st.session_state.setdefault("qc_min_points", qc.DEFAULT_MIN_POINTS)
 st.session_state.setdefault("fig_width", 10.0)
@@ -1638,11 +1658,18 @@ with st.sidebar.expander(ui("線・フォント・余白", "Lines, fonts and mar
                         "Leaves 2.5 mm left of the y-axis title and gives the rest to the plot; the figure keeps its size. "
                         "Switch it off to set the left margin (%) yourself."))
     _auto_left_note = st.empty()    # the fitted value, once the figure is drawn
+    st.checkbox(ui("下余白を横軸名に合わせる（自動）", "Fit the bottom margin to the x-axis title (auto)"),
+                key="auto_margin_bottom", on_change=_auto_margin_bottom_changed,
+                help=ui("横軸名の下に 2.5 mm だけ空けて、残りをグラフに使います。図の大きさは変わりません。"
+                        "オフにすると「下余白 (%)」で指定できます。",
+                        "Leaves 2.5 mm below the x-axis title and gives the rest to the plot; the figure keeps its size. "
+                        "Switch it off to set the bottom margin (%) yourself."))
+    _auto_bottom_note = st.empty()
     for _key, _label in (("margin_left", ui("左余白 (%)", "Left margin (%)")),
                         ("margin_right", ui("右余白 (%)", "Right margin (%)")),
                         ("margin_bottom", ui("下余白 (%)", "Bottom margin (%)")),
                         ("margin_top", ui("上余白 (%)", "Top margin (%)"))):
-        if _key == "margin_left" and st.session_state.get("auto_margin_left"):
+        if st.session_state.get("auto_" + _key):      # fitted: no box to type it in
             continue
         _fraction = st.session_state[_key]
         st.session_state[f"_percent_{_key}"] = round(100 * (1 - _fraction if _key in ("margin_right", "margin_top") else _fraction), 8)
@@ -2272,8 +2299,9 @@ if active_xrd:
         return ax_main, prepared_curves, phase_refs, stacked_legend
 
     @plt.rc_context()
-    def build_figure(show_legend=show_legend, show_cif_legend=show_cif_legend, fit_left=False):
-        """The figure to save. fit_left: the left margin as narrow as the y-axis title allows (fig.subplotpars.left)."""
+    def build_figure(show_legend=show_legend, show_cif_legend=show_cif_legend, fit_left=False, fit_bottom=False):
+        """The figure to save. fit_left / fit_bottom: that margin as narrow as the axis title allows
+        (read back from fig.subplotpars.left / .bottom)."""
         refs = build_ref_list()
         has_ref = bool(refs)
         has_xrd = bool(active_xrd) and any(visibles)
@@ -2322,11 +2350,16 @@ if active_xrd:
                     stacked_legend()
             if show_zoom and x_min <= zoom_range[0] < zoom_range[1] <= x_max:
                 add_mpl_zoom_inset(ax_main, prepared_curves, zoom_range, location=zoom_location, font_size=annotation_font_size)
+        # Both are measured before either is applied: measuring lays the figure out with the style's margins.
+        fitted = {}
         if fit_left:
-            left = fitted_left_margin(fig, plot_style)
-            if len(columns) > 1:    # the columns keep their gaps
-                gs.wspace = panel_wspace(len(columns), fig_width, left, plot_style["margin_right"], tick_font_size)
-            fig.subplots_adjust(left=left)      # places every panel again, with that spacing
+            fitted["left"] = fitted_left_margin(fig, plot_style)
+        if fit_bottom:
+            fitted["bottom"] = fitted_bottom_margin(fig, plot_style)
+        if fit_left and len(columns) > 1:    # the columns keep their gaps
+            gs.wspace = panel_wspace(len(columns), fig_width, fitted["left"], plot_style["margin_right"], tick_font_size)
+        if fitted:
+            fig.subplots_adjust(**fitted)       # places every panel again, with that spacing
         return fig
 
     # ===== インタラクティブ Plotly プレビュー =====
@@ -2523,7 +2556,7 @@ if active_xrd:
             title_font=dict(color="black", size=font_size),
         )
         # The axis title under every column; the intensity title on the first one. Columns share the intensity scale.
-        pfig.update_xaxes(title_text=xlabel, row=rows)
+        pfig.update_xaxes(title_text=xlabel, automargin=True, row=rows)   # as the y title: never cut off
         if has_ref:
             pfig.update_xaxes(showticklabels=False, row=1)
         # automargin: the fitted left margin is measured on the saved figure; should the preview's title
@@ -2572,8 +2605,14 @@ if active_xrd:
         _sl  = bool(show_legend)
         _scl = bool(show_cif_legend)
         _fit_left = bool(st.session_state.get("auto_margin_left"))
+        _fit_bottom = bool(st.session_state.get("auto_margin_bottom"))
         with matplotlib_lock():
-            fig = build_figure(show_legend=_sl, show_cif_legend=_scl, fit_left=_fit_left)
+            fig = build_figure(show_legend=_sl, show_cif_legend=_scl, fit_left=_fit_left, fit_bottom=_fit_bottom)
+        if _fit_bottom:
+            plot_style["margin_bottom"] = fig.subplotpars.bottom
+            st.session_state["_fitted_margin_bottom"] = plot_style["margin_bottom"]
+            _auto_bottom_note.caption(ui("下余白（自動）：{value} %", "Bottom margin (auto): {value} %").format(
+                value=f"{100 * plot_style['margin_bottom']:.1f}"))
         if _fit_left:
             # The saved files and the preview use the fitted margin.
             plot_style["margin_left"] = fig.subplotpars.left
@@ -2634,7 +2673,7 @@ if active_xrd:
                 key=f"dl_png_{_sl}_{_scl}",
                 **FULL_WIDTH["download_button"],
             )
-        figure_record_bytes = figure_record(qc_entries, {"dpi": dpi_export, "margin_left": plot_style["margin_left"]})
+        figure_record_bytes = figure_record(qc_entries, {"dpi": dpi_export, "margin_left": plot_style["margin_left"], "margin_bottom": plot_style["margin_bottom"]})
         st.sidebar.download_button(
             ui("📥 図の記録を保存 (.json)", "📥 Save figure record (.json)"),
             data=figure_record_bytes,

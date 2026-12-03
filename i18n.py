@@ -542,6 +542,25 @@ _INLINE.extend([
     ("Not done: smoothing, background removal, attenuator correction, outlier removal, interpolation.",
      "Không làm: làm mượt, trừ nền, hiệu chỉnh suy giảm, loại bỏ giá trị ngoại lai, nội suy.",
      "สิ่งที่ไม่ทำ: การทำให้เรียบ การลบพื้นหลัง การแก้ไขค่าตัวลดทอน การตัดค่าผิดปกติ การประมาณค่าในช่วง"),
+    ("Colour by group", "Tô màu theo nhóm", "ใส่สีตามกลุ่ม"),
+    ("Split the patterns into groups and give each group shades or a single colour. Shades are split by the "
+     "number of patterns in the group, in display order. By default group 1 is black, 2 dark yellow (3.5:1 "
+     "against white), 3 shades of blue and 4 shades of vermilion. While on, the palette above is used only for the references.",
+     "Chia các mẫu thành nhóm và chọn cho mỗi nhóm các sắc độ hoặc một màu. Sắc độ được chia theo số mẫu trong nhóm, "
+     "theo thứ tự hiển thị. Mặc định nhóm 1 màu đen, 2 vàng đậm (tương phản 3,5:1 với nền trắng), 3 các sắc độ xanh lam "
+     "và 4 các sắc độ đỏ cam. Khi bật, bảng màu phía trên chỉ dùng cho các tham chiếu.",
+     "แบ่งรูปแบบเป็นกลุ่ม และเลือกเฉดสีหรือสีเดียวให้แต่ละกลุ่ม เฉดสีแบ่งตามจำนวนรูปแบบในกลุ่ม ตามลำดับการแสดง "
+     "ค่าเริ่มต้น กลุ่ม 1 สีดำ 2 สีเหลืองเข้ม (คอนทราสต์ 3.5:1 กับพื้นขาว) 3 เฉดสีน้ำเงิน และ 4 เฉดสีส้มแดง "
+     "ขณะเปิด ชุดสีด้านบนใช้เฉพาะกับข้อมูลอ้างอิง"),
+    ("Number of groups", "Số nhóm", "จำนวนกลุ่ม"),
+    ("Group {g} ({n} patterns)", "Nhóm {g} ({n} mẫu)", "กลุ่ม {g} ({n} รูปแบบ)"),
+    ("Single colour", "Một màu", "สีเดียว"),
+    ("Colour", "Màu", "สี"),
+    ("**Group of each pattern**", "**Nhóm của từng mẫu**", "**กลุ่มของแต่ละรูปแบบ**"),
+    ("Spread over the groups in display order", "Chia vào các nhóm theo thứ tự hiển thị", "แบ่งลงกลุ่มตามลำดับการแสดง"),
+    ("Assigns the patterns to the groups in display order, the same number to each (8 patterns in 4 groups: 2 each).",
+     "Chia các mẫu vào các nhóm theo thứ tự hiển thị, mỗi nhóm cùng số lượng (8 mẫu vào 4 nhóm: mỗi nhóm 2).",
+     "แบ่งรูปแบบลงกลุ่มตามลำดับการแสดง กลุ่มละเท่ากัน (8 รูปแบบใน 4 กลุ่ม: กลุ่มละ 2)"),
 ])
 
 KEYED_TEXT = {"vi": {key: vi for key, vi, _ in _KEYED}, "th": {key: th for key, _, th in _KEYED}}

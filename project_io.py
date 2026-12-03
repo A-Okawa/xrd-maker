@@ -31,17 +31,21 @@ GLOBAL_KEYS = (
     "panel_columns", "panel_title_1", "panel_title_2", "panel_title_3", "panel_title_4",
     "palette_per_column", "palette_col_1", "palette_col_2", "palette_col_3", "palette_col_4",
     "auto_margin_left", "auto_margin_bottom", "qc_step_tolerance", "qc_min_points",
-) + tuple(STYLE_KEYS)
+    "color_groups", "color_group_count",
+) + tuple(f"group_scheme_{g}" for g in range(1, 7)) + tuple(f"group_color_{g}" for g in range(1, 7)) + tuple(STYLE_KEYS)
 # Patterns can be laid out in up to four columns of panels (each column its own stack).
 MAX_PANEL_COLUMNS = 4
+# Patterns can be coloured by group: each group a palette (shades) or a single colour.
+MAX_COLOR_GROUPS = 6
+SOLID_SCHEME = "solid"
 PATTERN_KEY = re.compile(
-    r"(?:vis|ord|col|_val_lbl|xrd_color|extra_offset|yoff|cvis|cord|_val_clbl|"
+    r"(?:vis|ord|col|grp|_val_lbl|xrd_color|extra_offset|yoff|cvis|cord|_val_clbl|"
     r"cif_color|cref_line|pvis|pord|_val_plbl|pdf_color|pref_line)_\d+$"
 )
 BOOL_KEYS = {"normalize", "show_legend", "show_cif_legend", "show_ref_lines",
              "show_peaks", "show_minor", "show_side_labels", "show_panel",
              "show_phase_markers", "show_hkl", "show_zoom", "palette_reverse", "palette_refs",
-             "palette_per_column", "auto_margin_left", "auto_margin_bottom"}
+             "palette_per_column", "auto_margin_left", "auto_margin_bottom", "color_groups"}
 BOUNDS = {
     "peak_prom": (.01, .5), "global_offset": (0., 3.), "major_tick": (1., 30.),
     "minor_tick": (.5, 10.), "cif_label_fontsize": (5, 20),
@@ -53,10 +57,11 @@ BOUNDS = {
     "palette_from": (1, 10000), "palette_to": (0, 10000), "panel_columns": (1, 4),
     # Data Reliability thresholds (provisional; step deviation in %, fewest points)
     "qc_step_tolerance": (.01, 50.), "qc_min_points": (2, 100000),
+    "color_group_count": (2, 6),
 }
 # Axis-label, tick and legend sizes take half points (7, 6.5 pt) as in the graph app.
 INT_KEYS = {"cif_label_fontsize", "label_fontsize", "annotation_font_size", "palette_steps",
-            "palette_from", "palette_to", "panel_columns", "qc_min_points"}
+            "palette_from", "palette_to", "panel_columns", "qc_min_points", "color_group_count"}
 MAX_AXIS_LABEL = 500
 
 
@@ -112,6 +117,10 @@ def clean_settings(settings: dict) -> dict:
             valid = type(value) is int and 1 <= value <= 10000
         elif re.fullmatch(r"col_\d+", key):
             valid = type(value) is int and 1 <= value <= MAX_PANEL_COLUMNS
+        elif re.fullmatch(r"grp_\d+", key):
+            valid = type(value) is int and 1 <= value <= MAX_COLOR_GROUPS
+        elif key.startswith("group_scheme_"):
+            valid = value == SOLID_SCHEME or value in PALETTES
         elif key.startswith("_val_"):
             valid = isinstance(value, str) and len(value) <= 10000
         elif "color_" in key:

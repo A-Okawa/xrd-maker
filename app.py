@@ -80,7 +80,7 @@ _module_stamps = sys.__dict__.setdefault("_xrd_maker_module_stamps", {})
 refresh_local_modules(LOCAL_MODULES, _module_stamps)
 
 from project_io import (
-    GLOBAL_KEYS, PATTERN_KEY, MAX_PANEL_COLUMNS, ProjectError, encode_project, decode_project,
+    GLOBAL_KEYS, PATTERN_KEY, MAX_PANEL_COLUMNS, MAX_COLOR_GROUPS, SOLID_SCHEME, ProjectError, encode_project, decode_project,
     atomic_save, project_fingerprint, clean_settings,
 )
 from xrd_io import read_patterns, XRDParseError, SUPPORTED_EXTENSIONS
@@ -111,7 +111,7 @@ LOCAL_MODE = os.environ.get("XRD_MAKER_LOCAL") == "1"
 COLORS_FILE = Path(__file__).resolve().parent / "colors.csv"
 # Axis titles in the graph app's markup (<i>…</i>, _{…}, ^{…}): 2θ (°) with an italic θ.
 # The version shown in the sidebar and written into figure records.
-APP_VERSION = "2026-12-02"
+APP_VERSION = "2026-12-04"
 DEFAULT_X_LABEL = "2<i>θ</i> (°)"
 DEFAULT_Y_LABEL = "Intensity (a.u.)"
 # With normalised intensities the default y title says so; titles the user wrote are kept.
@@ -1022,6 +1022,87 @@ def palette_items():
             [(key, visible is not False) for _, key, visible in refs])
 
 
+# Colour groups: group 1 black, group 2 dark yellow (3.5:1 against white; Okabe–Ito yellow is too light
+# for thin lines), then shades of blue, vermilion, green and grey.
+GROUP_DEFAULT_SCHEMES = (SOLID_SCHEME, SOLID_SCHEME, "blues", "oranges", "greens", "greys")
+GROUP_DEFAULT_COLORS = ("#000000", "#A88600", "#0072B2", "#D55E00", "#009E73", "#7F7F7F")
+DEFAULT_GROUP_COUNT = 4
+
+
+def color_groups_on():
+    return bool(st.session_state.get("color_groups", False))
+
+
+def group_count():
+    return min(max(_int_or(st.session_state.get("color_group_count"), DEFAULT_GROUP_COUNT), 2), MAX_COLOR_GROUPS)
+
+
+def pattern_group(i, n=None):
+    """Colour group (0-based) of pattern i; a group beyond the current count falls into the last one."""
+    n = group_count() if n is None else n
+    return min(max(_int_or(st.session_state.get(f"grp_{i}"), 1), 1), n) - 1
+
+
+def group_scheme(g):
+    value = st.session_state.get(f"group_scheme_{g + 1}", GROUP_DEFAULT_SCHEMES[g])
+    return value if value == SOLID_SCHEME or value in PALETTES else GROUP_DEFAULT_SCHEMES[g]
+
+
+def group_color(g):
+    value = st.session_state.get(f"group_color_{g + 1}")
+    return value if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value) else GROUP_DEFAULT_COLORS[g]
+
+
+def color_group_members(order=None):
+    """Pattern indices of each colour group, in display order."""
+    order = pattern_display_order() if order is None else order
+    n = group_count()
+    return [[i for i in order if pattern_group(i, n) == g] for g in range(n)]
+
+
+def _spread_groups():
+    """Assign the patterns to the groups in display order, the same number to each (8 in 4 groups: 2 each)."""
+    order, n = pattern_display_order(), group_count()
+    for rank, i in enumerate(order):
+        st.session_state[f"grp_{i}"] = rank * n // max(len(order), 1) + 1
+    _apply_palette()
+
+
+def _color_groups_changed():
+    # Turning groups on for the first time spreads the patterns over the groups, so every group shows.
+    if color_groups_on() and not any(f"grp_{i}" in st.session_state for i in pattern_display_order()):
+        _spread_groups()
+    else:
+        _apply_palette()
+
+
+def _group_palette_plan(name, reverse, steps, refs):
+    """Each group colours its own patterns in display order: shades spread over the group's visible
+    patterns (hidden ones continue after them), or one colour for all of them. References take the
+    main palette when it is applied to them, otherwise black-then-Okabe–Ito colours."""
+    state = st.session_state
+    plan, widest = {}, 0
+    for g, members in enumerate(color_group_members()):
+        keys = [(f"xrd_color_{i}", state.get(f"vis_{i}", True) is not False) for i in members]
+        if group_scheme(g) == SOLID_SCHEME:
+            plan.update({key: group_color(g) for key, _ in keys})
+            widest = max(widest, 1)
+            continue
+        visible = [key for key, shown in keys if shown]
+        hidden = [key for key, shown in keys if not shown]
+        plan.update(zip(visible, palette_sequence(group_scheme(g), len(visible), reverse, steps)))
+        plan.update(zip(hidden, palette_sequence(group_scheme(g), len(keys), reverse, steps)[len(visible):]))
+        widest = max(widest, len(visible))
+    if state.get("palette_refs", False):
+        shown_refs = [key for key, shown in refs if shown]
+        hidden_refs = [key for key, shown in refs if not shown]
+        plan.update(zip(shown_refs, palette_sequence(name, len(shown_refs), reverse, steps)))
+        plan.update(zip(hidden_refs, palette_sequence(name, len(refs), reverse, steps)[len(shown_refs):]))
+    else:
+        plan.update({key: REFERENCE_COLORS[rank % len(REFERENCE_COLORS)] for rank, (key, _) in enumerate(refs)})
+    return plan, widest
+
+
 def palette_plan():
     """The palette colour for every pattern and reference key, and the number of items it colours.
 
@@ -1035,6 +1116,8 @@ def palette_plan():
     name = name if name in PALETTES else DEFAULT_PALETTE
     reverse, steps = bool(state.get("palette_reverse", False)), _int_or(state.get("palette_steps"), 0)
     patterns, refs = palette_items()
+    if color_groups_on():
+        return _group_palette_plan(name, reverse, steps, refs)
     if panel_count() > 1:
         return _panel_palette_plan(name, reverse, steps, refs)
     lo, hi = palette_range(len(patterns))
@@ -1431,7 +1514,7 @@ _old_pattern_names = st.session_state.get("_xrd_pattern_names")
 if _old_pattern_names is not None and _old_pattern_names != _new_pattern_names:
     _remap_file_session_state(
         _old_pattern_names, _new_pattern_names,
-        ["vis_{}", "ord_{}", "col_{}", "_val_lbl_{}", "_ver_lbl_{}", "xrd_color_{}", "extra_offset_{}", "yoff_{}"],
+        ["vis_{}", "ord_{}", "col_{}", "grp_{}", "_val_lbl_{}", "_ver_lbl_{}", "xrd_color_{}", "extra_offset_{}", "yoff_{}"],
     )
 st.session_state["_xrd_pattern_names"] = _new_pattern_names
 active_cif = [RestoredFile(n, d) for n, d in st.session_state.get("_cif_bytes", {}).items()]
@@ -1744,7 +1827,7 @@ if active_xrd:
     for _key, _value in (("palette", DEFAULT_PALETTE), ("palette_reverse", False),
                          ("palette_refs", False), ("palette_steps", 0),
                          ("palette_from", 1), ("palette_to", 0), ("palette_base_color", "#000000"),
-                         ("palette_per_column", False)):
+                         ("palette_per_column", False), ("color_groups", False)):
         st.session_state.setdefault(_key, _value)
     if st.session_state["palette"] not in PALETTES:
         st.session_state["palette"] = DEFAULT_PALETTE
@@ -1761,7 +1844,45 @@ if active_xrd:
                             "濃淡と viridis は、一番薄い色でも白地とのコントラストが 3:1 以上（細い線の目安）になる濃さから始まります。",
                             "The graph app's palettes. Choosing one colours the visible patterns in display order. "
                             "Shades and viridis start at a colour with at least 3:1 contrast against white (the guideline for thin lines)."))
-                if panel_count() > 1:
+                st.checkbox(ui("グループごとに色を付ける", "Colour by group"), key="color_groups", on_change=_color_groups_changed,
+                    help=ui("パターンをグループに分け、グループごとに濃淡か単色を選びます。濃淡はグループ内の本数で、表示順に分けます。"
+                            "初期値はグループ 1 が黒、2 が濃い黄（白地とのコントラスト 3.5:1）、3 が青の濃淡、4 が朱の濃淡です。"
+                            "オンの間、上の「色の組み合わせ」はリファレンスにだけ使います。",
+                            "Split the patterns into groups and give each group shades or a single colour. Shades are split by the "
+                            "number of patterns in the group, in display order. By default group 1 is black, 2 dark yellow (3.5:1 "
+                            "against white), 3 shades of blue and 4 shades of vermilion. While on, the palette above is used only for the references."))
+                _groups = color_groups_on()
+                if _groups:
+                    _widget_default("color_group_count", DEFAULT_GROUP_COUNT)
+                    st.number_input(ui("グループの数", "Number of groups"), min_value=2, max_value=MAX_COLOR_GROUPS, step=1,
+                                    key="color_group_count", on_change=_apply_palette)
+                    _members = color_group_members()
+                    for _g in range(group_count()):
+                        _widget_default(f"group_scheme_{_g + 1}", GROUP_DEFAULT_SCHEMES[_g])
+                        _widget_default(f"group_color_{_g + 1}", GROUP_DEFAULT_COLORS[_g])
+                        _gc1, _gc2 = st.columns([0.7, 0.3])
+                        _gc1.selectbox(ui("グループ {g}（{n} 本）", "Group {g} ({n} patterns)").format(g=_g + 1, n=len(_members[_g])),
+                                       [SOLID_SCHEME, *PALETTES], key=f"group_scheme_{_g + 1}", on_change=_apply_palette,
+                                       format_func=lambda key: ui("単色", "Single colour") if key == SOLID_SCHEME
+                                       else PALETTE_NAMES[_lang_code][key])
+                        if group_scheme(_g) == SOLID_SCHEME:
+                            _gc2.color_picker(ui("色", "Colour"), key=f"group_color_{_g + 1}", on_change=_apply_palette)
+                    st.markdown(ui("**各パターンのグループ**", "**Group of each pattern**"))
+                    for _rank, _i in enumerate(pattern_display_order(), start=1):
+                        _name = plain(st.session_state.get(f"_val_lbl_{_i}") or os.path.splitext(active_xrd[_i].name)[0])
+                        _hex = st.session_state.get(f"xrd_color_{_i}") or palette_defaults.get(f"xrd_color_{_i}", "#000000")
+                        st.session_state[f"grp_{_i}"] = pattern_group(_i) + 1     # a group beyond the count folds into the last
+                        # The name above its row of group numbers: side by side, up to six numbers wrap in this narrow panel.
+                        st.markdown(f"<div style='font-size:0.85rem;overflow-wrap:anywhere;margin-bottom:-0.6rem'>"
+                                    f"<span style='color:{html.escape(str(_hex))}'>■</span> {_rank}. {html.escape(_name)}</div>",
+                                    unsafe_allow_html=True)
+                        st.radio(_name, list(range(1, group_count() + 1)), key=f"grp_{_i}", horizontal=True,
+                                 label_visibility="collapsed", on_change=_apply_palette)
+                    st.button(ui("表示順でグループに振り分ける", "Spread over the groups in display order"), on_click=_spread_groups,
+                              **FULL_WIDTH["button"],
+                              help=ui("表示順に、各グループへ同じ数ずつ振り分けます（例：8 本を 4 グループなら 2 本ずつ）。",
+                                      "Assigns the patterns to the groups in display order, the same number to each (8 patterns in 4 groups: 2 each)."))
+                if panel_count() > 1 and not _groups:
                     st.checkbox(ui("列ごとに色の組み合わせを変える", "A palette for each column"), key="palette_per_column",
                         on_change=_apply_palette,
                         help=ui("オンにすると、列ごとに色の組み合わせ（濃淡など）を選べます。上の「色の組み合わせ」はリファレンスに使います。",
@@ -1776,7 +1897,7 @@ if active_xrd:
                 # With several columns the range counts positions within each column (the same position, the same colour).
                 _multi = panel_count() > 1
                 _n = max(len(g) for g in panel_groups(pattern_display_order())) if _multi else len(active_xrd)
-                if _n >= 2:
+                if _n >= 2 and not _groups:
                     _lo, _hi = palette_range(_n)
                     st.session_state["_palette_range"] = (_lo, _hi)
                     st.slider(ui("色を付ける範囲（表示順）", "Coloured patterns (display order)"), min_value=1, max_value=_n,
